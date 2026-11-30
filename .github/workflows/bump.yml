@@ -1,0 +1,82 @@
+name: Bump Superbird cask
+
+# Points Casks/superbird.rb at the newest Superbird release that has a macOS build attached.
+# Runs hourly, on demand, and when Superbird's release job sends a `superbird-release` dispatch.
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+  repository_dispatch:
+    types: [superbird-release]
+
+concurrency:
+  group: bump-cask
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  SOURCE_REPO: CainCosta/Superbird
+  ASSET: Superbird-macOS-arm64.zip
+  CASK: Casks/superbird.rb
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find the newest release with a macOS build
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Prereleases count: Superbird ships alpha tags. Drafts and non-version tags (ubo-resources) don't.
+          release=$(gh api "repos/$SOURCE_REPO/releases?per_page=30" --jq "
+            [ .[]
+              | select(.draft | not)
+              | select(.tag_name | test(\"^v[0-9]+(\\\\.[0-9]+)+(-[0-9A-Za-z.]+)?$\"))
+              | select(any(.assets[]; .name == \"$ASSET\" and .state == \"uploaded\")) ]
+            | sort_by(.published_at) | last
+            | if . == null then empty else {tag: .tag_name, digest: (.assets[] | select(.name == \"$ASSET\") | .digest)} end")
+          if [[ -z "$release" ]]; then
+            echo "No release with $ASSET yet."
+            exit 0
+          fi
+          tag=$(jq -r .tag <<<"$release")
+          version=${tag#v}
+          current=$(sed -nE 's/^  version "([^"]+)"$/\1/p' "$CASK")
+          echo "Newest release: $version, cask: $current"
+          if [[ "$version" == "$current" ]]; then
+            exit 0
+          fi
+          digest=$(jq -r '.digest // ""' <<<"$release")
+          if [[ "$digest" == sha256:* ]]; then
+            sha=${digest#sha256:}
+          else
+            curl -fsSL -o asset.zip "https://github.com/$SOURCE_REPO/releases/download/$tag/$ASSET"
+            sha=$(sha256sum asset.zip | cut -d' ' -f1)
+            rm asset.zip
+          fi
+          [[ "$sha" =~ ^[0-9a-f]{64}$ ]] || { echo "Bad checksum: $sha" >&2; exit 1; }
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+          echo "sha=$sha" >>"$GITHUB_OUTPUT"
+
+      - name: Update the cask
+        if: steps.release.outputs.version != ''
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          SHA: ${{ steps.release.outputs.sha }}
+        run: |
+          set -euo pipefail
+          sed -i -E "s/^  version \"[^\"]+\"$/  version \"$VERSION\"/; s/^  sha256 \"[0-9a-f]+\"$/  sha256 \"$SHA\"/" "$CASK"
+          grep -qx "  version \"$VERSION\"" "$CASK"
+          grep -qx "  sha256 \"$SHA\"" "$CASK"
+          ruby -c "$CASK"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898341+github-actions[bot]@users.noreply.github.com"
+          git commit -am "superbird $VERSION"
+          git push

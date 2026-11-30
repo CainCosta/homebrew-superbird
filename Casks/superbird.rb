@@ -1,0 +1,41 @@
+cask "superbird" do
+  version "0.1.0-alpha.1"
+  sha256 "eb9379f1a4bed7416f7b2b17be44b93e88b547517bd5af1dcb69728179baf51d"
+
+  url "https://github.com/CainCosta/Superbird/releases/download/v#{version}/Superbird-macOS-arm64.zip"
+  name "Superbird"
+  desc "Modular web browser built on Ladybird"
+  homepage "https://github.com/CainCosta/Superbird"
+
+  livecheck do
+    url :url
+    regex(/^v?(\d+(?:\.\d+)+(?:-[\w.]+)?)$/i)
+    strategy :git
+  end
+
+  depends_on arch: :arm64
+
+  app "Superbird.app"
+
+  # Superbird is ad-hoc signed, not signed with an Apple Developer ID or notarized, so a quarantined copy
+  # would be blocked by Gatekeeper. Installing from this tap is the opt-in, so clear the flag on the app.
+  postflight do
+    system_command "/usr/bin/xattr",
+                   args: ["-dr", "com.apple.quarantine", "#{appdir}/Superbird.app"]
+  end
+
+  zap trash: [
+    "~/Library/Application Support/Superbird",
+    "~/Library/Caches/Superbird",
+    "~/Library/Caches/org.superbird.Superbird",
+    "~/Library/HTTPStorages/org.superbird.Superbird",
+    "~/Library/Preferences/org.superbird.Superbird.plist",
+    "~/Library/Preferences/Superbird",
+    "~/Library/Saved Application State/org.superbird.Superbird.savedState",
+  ]
+
+  caveats <<~EOS
+    Superbird is not signed with an Apple Developer ID or notarized. This cask removes
+    the quarantine flag from Superbird.app after install so macOS will open it.
+  EOS
+end
