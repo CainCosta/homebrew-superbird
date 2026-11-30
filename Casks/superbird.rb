@@ -14,20 +14,21 @@ cask "superbird" do
   end
 
   depends_on arch: :arm64
+  depends_on :macos
 
   app "Superbird.app"
 
   # Superbird is ad-hoc signed, not signed with an Apple Developer ID or notarized, so a quarantined copy
   # would be blocked by Gatekeeper. Installing from this tap is the opt-in, so clear the flag on the app.
-  postflight do
-    system_command "/usr/bin/xattr",
-                   args: ["-dr", "com.apple.quarantine", "#{appdir}/Superbird.app"]
+  postflight_steps do
+    run "/usr/bin/xattr",
+        args: ["-dr", "com.apple.quarantine", "{{appdir}}/Superbird.app"]
   end
 
   zap trash: [
     "~/Library/Application Support/Superbird",
-    "~/Library/Caches/Superbird",
     "~/Library/Caches/org.superbird.Superbird",
+    "~/Library/Caches/Superbird",
     "~/Library/HTTPStorages/org.superbird.Superbird",
     "~/Library/Preferences/org.superbird.Superbird.plist",
     "~/Library/Preferences/Superbird",
