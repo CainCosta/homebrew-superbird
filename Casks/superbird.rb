@@ -1,6 +1,6 @@
 cask "superbird" do
-  version "0.1.0-alpha.5"
-  sha256 "15a3170daff9be6bc4b4330dbcbe1cffc28b5d10fb7077afab5707ad713aeb44"
+  version "0.1.0-alpha.6"
+  sha256 "210b98f5bd2cdc799b1c6cfd498fa2aa547dcd48d4e074700dc50ae339e951fd"
 
   url "https://github.com/CainCosta/Superbird/releases/download/v#{version}/Superbird-macOS-arm64.zip"
   name "Superbird"
